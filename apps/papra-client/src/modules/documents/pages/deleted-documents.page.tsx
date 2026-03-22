@@ -192,6 +192,7 @@ export const DeletedDocumentsPage: Component = () => {
             documentsCount={query.data?.documentsCount ?? 0}
             getPagination={getPagination}
             setPagination={setPagination}
+            columnSizingStorageKey="papra-deleted-documents-col-sizes"
             extraColumns={[
               {
                 id: 'deletion',

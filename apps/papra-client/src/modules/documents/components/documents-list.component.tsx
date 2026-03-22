@@ -1,4 +1,4 @@
-import type { ColumnDef } from '@tanstack/solid-table';
+import type { ColumnDef, ColumnSizingState } from '@tanstack/solid-table';
 import type { Accessor, Component, Setter } from 'solid-js';
 import type { Document } from '../documents.types';
 import type { Pagination } from '@/modules/shared/pagination/pagination.types';
@@ -11,7 +11,7 @@ import {
   getCoreRowModel,
   getPaginationRowModel,
 } from '@tanstack/solid-table';
-import { For, Match, Show, Switch } from 'solid-js';
+import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { RelativeTime } from '@/modules/i18n/components/RelativeTime';
 import { useI18n } from '@/modules/i18n/i18n.provider';
 import { cn } from '@/modules/shared/style/cn';
@@ -22,12 +22,27 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { getDocumentIcon, getDocumentNameExtension, getDocumentNameWithoutExtension } from '../document.models';
 import { DocumentManagementDropdown } from './document-management-dropdown.component';
 
+function loadColumnSizing(key?: string): ColumnSizingState {
+  if (!key) {
+    return {};
+  }
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? '{}');
+  } catch {
+    return {};
+  }
+}
+
 export const createdAtColumn: ColumnDef<Document> = {
   header: () => {
     const { t } = useI18n();
     return <span class="hidden sm:block">{t('documents.list.table.headers.created')}</span>;
   },
+  id: 'createdAt',
   accessorKey: 'createdAt',
+  size: 140,
+  minSize: 100,
+  maxSize: 250,
   cell: data => <RelativeTime class="text-muted-foreground hidden sm:block" date={data.getValue<Date>()} />,
 };
 
@@ -36,7 +51,11 @@ export const deletedAtColumn: ColumnDef<Document> = {
     const { t } = useI18n();
     return <span class="hidden sm:block">{t('documents.list.table.headers.deleted')}</span>;
   },
+  id: 'deletedAt',
   accessorKey: 'deletedAt',
+  size: 140,
+  minSize: 100,
+  maxSize: 250,
   cell: data => <RelativeTime class="text-muted-foreground hidden sm:block" date={data.getValue<Date>()} />,
 };
 
@@ -46,6 +65,10 @@ export const standardActionsColumn: ColumnDef<Document> = {
     return <span class="block text-right">{t('documents.list.table.headers.actions')}</span>;
   },
   id: 'actions',
+  size: 60,
+  minSize: 40,
+  maxSize: 120,
+  enableResizing: false,
   cell: data => (
     <div class="flex items-center justify-end">
       <DocumentManagementDropdown document={data.row.original} />
@@ -58,7 +81,11 @@ export const tagsColumn: ColumnDef<Document> = {
     const { t } = useI18n();
     return <span class="hidden sm:block">{t('documents.list.table.headers.tags')}</span>;
   },
+  id: 'tags',
   accessorKey: 'tags',
+  size: 150,
+  minSize: 80,
+  maxSize: 400,
   cell: data => (
     <DocumentTagsList
       tags={data.getValue<Tag[]>()}
@@ -78,8 +105,13 @@ export const DocumentsPaginatedList: Component<{
   setPagination?: Setter<Pagination>;
   extraColumns?: ColumnDef<Document>[];
   showPagination?: boolean;
+  columnSizingStorageKey?: string;
 }> = (props) => {
   const { t } = useI18n();
+  const [columnSizing, setColumnSizing] = createSignal<ColumnSizingState>(
+    loadColumnSizing(props.columnSizingStorageKey),
+  );
+
   const table = createSolidTable({
     get data() {
       return props.documents ?? [];
@@ -88,6 +120,9 @@ export const DocumentsPaginatedList: Component<{
       {
         header: () => t('documents.list.table.headers.file-name'),
         id: 'fileName',
+        size: 400,
+        minSize: 200,
+        maxSize: 800,
         cell: data => (
           <div class="overflow-hidden flex gap-4 items-center">
             <div class="bg-muted flex items-center justify-center p-2 rounded-lg">
@@ -125,12 +160,26 @@ export const DocumentsPaginatedList: Component<{
     get rowCount() {
       return props.documentsCount;
     },
+    enableColumnResizing: true,
+    columnResizeMode: 'onChange',
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     onPaginationChange: props.setPagination,
+    onColumnSizingChange: (updater) => {
+      setColumnSizing((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        if (props.columnSizingStorageKey) {
+          localStorage.setItem(props.columnSizingStorageKey, JSON.stringify(next));
+        }
+        return next;
+      });
+    },
     state: {
       get pagination() {
         return props.getPagination?.();
+      },
+      get columnSizing() {
+        return columnSizing();
       },
     },
     manualPagination: true,
@@ -148,13 +197,25 @@ export const DocumentsPaginatedList: Component<{
                     <For each={headerGroup.headers}>
                       {(header) => {
                         return (
-                          <TableHead>
+                          <TableHead
+                            style={{ width: `${header.getSize()}px`, position: 'relative' }}
+                          >
                             {header.isPlaceholder
                               ? null
                               : flexRender(
                                   header.column.columnDef.header,
                                   header.getContext(),
                                 )}
+                            <Show when={header.column.getCanResize()}>
+                              <div
+                                onPointerDown={header.getResizeHandler()}
+                                onTouchStart={header.getResizeHandler()}
+                                class={cn(
+                                  'absolute right-0 top-0 h-full w-1 cursor-col-resize select-none touch-none opacity-0 hover:opacity-100 transition-opacity',
+                                  header.column.getIsResizing() ? 'bg-primary opacity-100' : 'bg-muted-foreground/50',
+                                )}
+                              />
+                            </Show>
                           </TableHead>
                         );
                       }}
@@ -171,7 +232,7 @@ export const DocumentsPaginatedList: Component<{
                     <TableRow data-state={row.getIsSelected() && 'selected'}>
                       <For each={row.getVisibleCells()}>
                         {cell => (
-                          <TableCell>
+                          <TableCell style={{ width: `${cell.column.getSize()}px` }}>
                             {flexRender(
                               cell.column.columnDef.cell,
                               cell.getContext(),

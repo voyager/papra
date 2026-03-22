@@ -103,6 +103,7 @@ export const DocumentsPage: Component = () => {
                   documentsCount={documentsQuery.data?.documentsCount ?? 0}
                   getPagination={getPagination}
                   setPagination={setPagination}
+                  columnSizingStorageKey="papra-documents-col-sizes"
                   extraColumns={[
                     tagsColumn,
                     createdAtColumn,

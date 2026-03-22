@@ -8,7 +8,7 @@ export function Table(props: ComponentProps<'table'>) {
   return (
     <div class="w-full overflow-auto">
       <table
-        class={cn('w-full caption-bottom text-sm text-nowrap', local.class)}
+        class={cn('w-full caption-bottom text-sm text-nowrap table-fixed', local.class)}
         {...rest}
       />
     </div>
